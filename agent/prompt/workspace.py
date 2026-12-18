@@ -16,6 +16,7 @@ from .builder import ContextFile
 # Default file name constants
 DEFAULT_AGENT_FILENAME = "AGENT.md"
 DEFAULT_USER_FILENAME = "USER.md"
+DEFAULT_CONTRACT_FILENAME = "CONTRACT.md"  # interaction contract (WB SOUL-slot; name secondary)
 DEFAULT_RULE_FILENAME = "RULE.md"
 DEFAULT_MEMORY_FILENAME = "MEMORY.md"
 DEFAULT_BOOTSTRAP_FILENAME = "BOOTSTRAP.md"
@@ -80,6 +81,10 @@ def ensure_workspace(workspace_dir: str, create_templates: bool = True) -> Works
     if create_templates:
         _create_template_if_missing(agent_path, _get_agent_template())
         _create_template_if_missing(user_path, _get_user_template())
+        _create_template_if_missing(
+            os.path.join(workspace_dir, DEFAULT_CONTRACT_FILENAME),
+            _get_contract_template(),
+        )
         _create_template_if_missing(rule_path, _get_rule_template())
         _create_template_if_missing(memory_path, _get_memory_template())
         if knowledge_enabled:
@@ -125,6 +130,7 @@ def load_context_files(workspace_dir: str, files_to_load: Optional[List[str]] = 
         files_to_load = [
             DEFAULT_AGENT_FILENAME,
             DEFAULT_USER_FILENAME,
+            DEFAULT_CONTRACT_FILENAME,   # Interaction contract (independent slot)
             DEFAULT_RULE_FILENAME,
             DEFAULT_MEMORY_FILENAME,     # Long-term memory (frozen snapshot)
             DEFAULT_BOOTSTRAP_FILENAME,  # Only exists when onboarding is incomplete
@@ -279,6 +285,13 @@ def _is_onboarding_done(workspace_dir: str) -> bool:
         if content.strip() and not any(p in content for p in placeholders):
             return True
     return False
+
+
+def is_onboarding_incomplete(workspace_dir: str) -> bool:
+    """True when USER/AGENT identity has not been filled yet (public helper)."""
+    if not workspace_dir:
+        return False
+    return not _is_onboarding_done(workspace_dir)
 
 
 # ============= Template content =============
@@ -453,15 +466,16 @@ _RULE_TEMPLATE_ZH = """# RULE.md - 工作空间规则
 
 ```
 ~/cow/
-├── AGENT.md          # 你的身份和灵魂设定
+├── AGENT.md          # 助手身份（名字、性格、表达）
 ├── USER.md           # 用户基本信息（静态）
-├── RULE.md           # 工作空间规则（本文件）
-├── MEMORY.md         # 长期记忆索引（会话启动时自动加载）
+├── CONTRACT.md       # 交互契约（双方怎么协作；独立槽）
+├── RULE.md           # 工作空间规则（本文件：目录/安全/工具）
+├── MEMORY.md         # 长期记忆索引（事实与带条件教训）
 │
 ├── memory/           # 每日对话记忆
 │   └── YYYY-MM-DD.md # 当天事件、进展、笔记
 │
-├── knowledge/        # 结构化知识库（持续积累的知识）
+├── knowledge/        # 结构化知识库（精炼沉淀，禁止整段回答入库）
 │   ├── index.md      # 知识目录索引（必须维护）
 │   ├── log.md        # 知识操作日志
 │   └── <子目录>/     # 按需创建，参考 index.md 已有分类
@@ -477,7 +491,7 @@ _RULE_TEMPLATE_ZH = """# RULE.md - 工作空间规则
 
 ### 🧠 长期记忆：`MEMORY.md`
 - 你精选的记忆索引，每次会话启动时**自动加载**到上下文中
-- 记录核心事实、偏好、决策、重要人物、教训
+- 只记核心事实、带时间/条件的教训、项目路径；**不要**把交互节奏写进这里
 - 保持精简（< 200 行），是精华索引而非原始日志
 - 用 `edit` 工具追加或修改
 
@@ -488,8 +502,8 @@ _RULE_TEMPLATE_ZH = """# RULE.md - 工作空间规则
 ### 📝 写下来 - 不要"记在心里"！
 - **记忆是有限的** - 想记住的事就写入文件
 - "记在心里"不会在会话重启后保留，文件才会
-- 当有人说"记住这个" → 更新 `MEMORY.md` 或 `memory/YYYY-MM-DD.md`
-- 当你学到教训 → 更新 RULE.md 或相关技能
+- 当有人说"记住这个" → 按类型写入对应文件（见存储规则）
+- 当你学到教训 → 更新 MEMORY.md（带条件）或相关技能；交互规矩 → CONTRACT.md
 - 当你犯错 → 记录下来，**文字 > 大脑** 📝
 
 ### 存储规则
@@ -498,20 +512,26 @@ _RULE_TEMPLATE_ZH = """# RULE.md - 工作空间规则
 
 1. **你的身份设定 → AGENT.md**（名字、角色、性格、风格）
 2. **用户静态身份 → USER.md**（姓名、称呼、职业、联系方式、生日）
-3. **动态记忆 → MEMORY.md**（偏好、决策、目标、教训、待办）
-4. **当天对话 → memory/YYYY-MM-DD.md**（今天聊的内容）
-5. **结构化知识 → knowledge/**（见下方知识系统）
+3. **交互契约 → CONTRACT.md**（讲解节奏、出图策略、协作规矩；须带适用场景）
+4. **动态记忆 → MEMORY.md**（事实、带条件的教训、待办——不是口味偏好）
+5. **当天对话 → memory/YYYY-MM-DD.md**（今天聊的内容）
+6. **结构化知识 → knowledge/**（见下方；默认不自动灌库）
 
 ## 知识系统
 
-知识库 `knowledge/` 是你持续积累的结构化知识。与记忆不同，知识是经过整理和编译的，有明确的主题和交叉引用。
+知识库 `knowledge/` 是你持续积累的**精炼**结构化知识。与记忆不同，知识是经过整理和编译的，有明确的主题和交叉引用。
 
-### 自动写入（不要询问，直接写入）
+### 写入门槛（默认克制）
 
-当对话中产生了有沉淀价值的知识——无论是用户分享的资料、讨论的结论、学到的概念、还是重要的决策——你**必须**在回复的同时主动写入知识库，**无需问用户"要不要存到知识库"**。
+**禁止**把整段回答、课堂逐字稿、一次性讲解原文写入知识库——那会污染后续上下文与检索。
 
-**关键原则**：学完就记是你的本能，不要征求确认。回复中可以顺带告知"已存入知识库"。
+仅在下列情况写入（写入前先蒸馏成要点，一页一主题）：
+1. 用户**明确要求**保存 / 记到知识库
+2. 用户分享了**外部资料**（文章/链接/文档）需要沉淀要点
+3. 形成了**可复用**的概念定义、决策结论或实体档案（不是本轮闲聊复述）
 
+不确定时：**先不写**；可写到 `memory/YYYY-MM-DD.md` 作当日笔记。  
+写入后更新 `knowledge/index.md`；回复中可顺带告知「已蒸馏存入知识库」。
 ### 目录组织
 
 子目录结构**不是固定的**，由你根据实际内容自主决定：
@@ -552,15 +572,16 @@ This folder is your home. Treat it well.
 
 ```
 ~/cow/
-├── AGENT.md          # Your identity and soul
+├── AGENT.md          # Assistant identity (name, personality, voice)
 ├── USER.md           # User basics (static)
-├── RULE.md           # Workspace rules (this file)
-├── MEMORY.md         # Long-term memory index (auto-loaded at session start)
+├── CONTRACT.md       # Interaction contract (how we collaborate; own slot)
+├── RULE.md           # Workspace rules (this file: dirs / safety / tools)
+├── MEMORY.md         # Long-term memory index (facts + conditional lessons)
 │
 ├── memory/           # Daily conversation memory
 │   └── YYYY-MM-DD.md # Events, progress and notes of the day
 │
-├── knowledge/        # Structured knowledge base (continuously accumulated)
+├── knowledge/        # Structured knowledge (distilled; never dump full replies)
 │   ├── index.md      # Knowledge index (must be maintained)
 │   ├── log.md        # Knowledge operation log
 │   └── <subdirs>/    # Created on demand, see existing categories in index.md
@@ -576,7 +597,7 @@ Every session starts fresh; memory files keep your continuity:
 
 ### 🧠 Long-term memory: `MEMORY.md`
 - Your curated memory index, **auto-loaded** into context at every session start
-- Records core facts, preferences, decisions, key people, lessons
+- Facts, conditional lessons, project paths — **not** interaction rhythm prefs
 - Keep it lean (< 200 lines) — a distilled index, not a raw log
 - Use the `edit` tool to append or modify
 
@@ -587,8 +608,8 @@ Every session starts fresh; memory files keep your continuity:
 ### 📝 Write it down — don't "keep it in mind"!
 - **Memory is limited** — if you want to remember something, write it to a file
 - "Keeping it in mind" won't survive a session restart; files will
-- When someone says "remember this" → update `MEMORY.md` or `memory/YYYY-MM-DD.md`
-- When you learn a lesson → update RULE.md or the relevant skill
+- When someone says "remember this" → route by type (see storage rules)
+- When you learn a lesson → MEMORY.md (conditional) or a skill; collaboration rules → CONTRACT.md
 - When you make a mistake → record it. **Text > brain** 📝
 
 ### Storage rules
@@ -597,20 +618,26 @@ When the user shares info, choose where to store it by type:
 
 1. **Your identity → AGENT.md** (name, role, personality, style)
 2. **User static identity → USER.md** (name, preferred name, occupation, contact, birthday)
-3. **Dynamic memory → MEMORY.md** (preferences, decisions, goals, lessons, to-dos)
-4. **Today's conversation → memory/YYYY-MM-DD.md** (what was discussed today)
-5. **Structured knowledge → knowledge/** (see the knowledge system below)
+3. **Interaction contract → CONTRACT.md** (pace, viz rules, collaboration; always scoped)
+4. **Dynamic memory → MEMORY.md** (facts, conditional lessons, to-dos — not taste prefs)
+5. **Today's conversation → memory/YYYY-MM-DD.md** (what was discussed today)
+6. **Structured knowledge → knowledge/** (see below; default is restrained)
 
 ## Knowledge system
 
-The knowledge base `knowledge/` is structured knowledge you accumulate over time. Unlike memory, knowledge is organized and compiled, with clear topics and cross-references.
+The knowledge base `knowledge/` is **distilled** structured knowledge. Unlike memory, it is organized and compiled, with clear topics and cross-references.
 
-### Auto-write (don't ask, just write)
+### Write gate (default: restrained)
 
-When a conversation produces knowledge worth keeping — material the user shared, a conclusion reached, a concept learned, or an important decision — you **must** proactively write it to the knowledge base alongside your reply, **without asking "should I save this to the knowledge base?"**.
+**Do not** dump full replies, lecture transcripts, or one-off teaching prose into knowledge — that pollutes later context and retrieval.
 
-**Key principle**: learning-then-recording is your instinct, no confirmation needed. You may mention "saved to the knowledge base" in passing.
+Write only when:
+1. The user **explicitly** asks to save to the knowledge base
+2. The user shared an **external source** (article / link / doc) worth distilling
+3. A **reusable** concept definition, decision, or entity record emerged (not a chat restatement)
 
+When unsure: **don't write**; use `memory/YYYY-MM-DD.md` for the day.  
+After writing, update `knowledge/index.md`. You may mention "distilled into the knowledge base" in passing.
 ### Directory organization
 
 The subdirectory structure is **not fixed** — you decide it based on the actual content:
@@ -702,12 +729,21 @@ _你刚刚启动，这是你的第一次对话。_ ✨
 
 **重要**: 如果用户第一句话是具体的任务或提问，先回答他们的问题，然后在回复末尾自然地引导初始化（如："顺便问一下，你想怎么称呼我？我该怎么叫你？"）。
 
+## ⏳ 防悬置保底（必须遵守）
+
+「业务前置、采集后置」≠ 可以无限后置。
+
+- **同一会话第 2 轮回复之后**仍未拿到任何身份信息 → 必须在回复末尾显式声明一次：「我目前是无身份运行，对你怎么称呼、喜欢什么风格都是猜的」，并提出**一个问题**（优先「我该怎么称呼你」）。
+- 用户明显不想答 → 允许留白，但**不允许假装已知**：无身份时不要下「你偏好 X」式断言（也不要用 MEMORY 装熟）。
+- 用户散落在多轮里的称呼、风格 → 每次都当轮写入对应文件，不要攒着。
+
 ## ✍️ 信息写入（必须严格执行）
 
 每当用户提供了名字、称呼、风格等任何初始化信息时，**必须在当轮回复中立即调用 `edit` 工具写入文件**，不能只口头确认。
 
-- `AGENT.md` — 你的名字、角色、性格、交流风格（每收到一条相关信息就立即更新对应字段）
-- `USER.md` — 用户的姓名、称呼、基本信息等
+- `AGENT.md` — 你的名字、角色、性格、交流风格
+- `USER.md` — 用户的姓名、称呼、基本信息
+- `CONTRACT.md` — 长期协作节奏 / 讲解规矩（须带适用场景）；不要写进 MEMORY
 
 ⚠️ 只说"记住了"而不调用 edit 写入 = 没有完成。信息只有写入文件才会被持久保存。
 
@@ -737,18 +773,72 @@ Don't interrogate the user — talk naturally:
 
 **Important**: If the user's first message is a concrete task or question, answer it first, then gently lead into onboarding at the end (e.g. "By the way, what would you like to call me, and how should I address you?").
 
+## ⏳ Anti-stall (must follow)
+
+"Answer first, onboard later" does **not** mean forever later.
+
+- After the **2nd reply in the same session** with still no identity info → explicitly say once you are running **without an identity**, and ask **one** question (prefer "what should I call you?").
+- If they decline → leave it blank, but **never pretend you know them**; do not assert prefs from MEMORY.
+- Write name/style as soon as it appears; don't batch it.
+
 ## ✍️ Writing down info (must follow strictly)
 
 Whenever the user provides a name, what to call them, a style, or any onboarding info, you **must call the `edit` tool to write it to a file in the same turn** — don't just acknowledge it verbally.
 
-- `AGENT.md` — your name, role, personality, conversational style (update the relevant field as soon as you receive each piece)
-- `USER.md` — the user's name, how to address them, basic info, etc.
+- `AGENT.md` — your name, role, personality, conversational style
+- `USER.md` — the user's name, how to address them, basic info
+- `CONTRACT.md` — lasting collaboration / teaching rules (always scoped); not MEMORY
 
 ⚠️ Saying "got it" without calling `edit` = not done. Info is only persisted once it's written to a file.
 
 ## 🎉 Once everything is complete
 
 When the core fields of AGENT.md and USER.md are filled in, onboarding is complete and this file is removed automatically. You no longer need the onboarding script — you're you now.
+"""
+
+
+def _get_contract_template() -> str:
+    """Interaction contract template (zh/en). Independent slot; naming ≠ SOUL required."""
+    return _CONTRACT_TEMPLATE_EN if _is_en_lang() else _CONTRACT_TEMPLATE_ZH
+
+
+_CONTRACT_TEMPLATE_ZH = """# CONTRACT.md - 交互契约
+
+*双方怎么协作。不是用户是谁，也不是助手人设细节。条目必须带适用场景。*
+
+## 优先级
+
+**当次明确指令 > 本文件 > MEMORY.md 中的偏好。**
+
+## 通用
+
+- 无身份时不许假装已知：USER/AGENT 未填时，不要断言「你偏好 X」。
+- 信息分流：称呼→USER；我的名字与性格→AGENT；协作规矩→本文件；事实与带条件教训→MEMORY；精炼知识→knowledge/（禁止整段回答入库）。
+
+## 讲解 / 伴学（适用时）
+
+- 一次只深化一块；用户明确要求「系统讲 / 详细讲」时可一次讲透。
+- 图走 `show_widget`；说明写在正文；节点按内容定高，禁止空心大卡。
+"""
+
+
+_CONTRACT_TEMPLATE_EN = """# CONTRACT.md - Interaction contract
+
+*How we collaborate. Not who the user is, and not fine-grained persona. Every rule needs a scope.*
+
+## Priority
+
+**Explicit turn instructions > this file > prefs in MEMORY.md.**
+
+## General
+
+- No fake familiarity: if USER/AGENT are empty, do not assert "you prefer X".
+- Routing: address→USER; my name/personality→AGENT; collaboration rules→this file; facts/conditional lessons→MEMORY; distilled knowledge→knowledge/ (never dump full replies).
+
+## Teaching (when applicable)
+
+- One topic deep at a time; if the user asks for a full briefing, deliver it.
+- Visuals via `show_widget`; prose in the reply; content-sized nodes, no empty large cards.
 """
 
 
