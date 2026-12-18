@@ -274,6 +274,8 @@ class WebChannel(ChatChannel):
                     "output_truncated": context.get("output_truncated", False),
                 })
                 logger.debug(f"SSE done sent for request {request_id}")
+                # Flush buffered visualizer widgets onto the assistant extras.
+                self._persist_pending_widgets(request_id, session_id, agent_id)
                 # Auto-trigger TTS once the bot finishes its text reply. The
                 # synthesis runs in the background so the chat stream is never
                 # blocked; the resulting audio URL is pushed via a follow-up
@@ -616,6 +618,37 @@ class WebChannel(ChatChannel):
                         payload["public_url"] = remote_url
                 publish(payload)
 
+            elif event_type == "widget":
+                # L2 visualizer: live SSE now; persist on ``done`` (assistant row exists).
+                code = data.get("code") or ""
+                if not isinstance(code, str) or not code.strip():
+                    logger.debug(f"[WebChannel] skip empty widget for {request_id}")
+                else:
+                    widget = {
+                        "id": data.get("id") or "",
+                        "module": data.get("module") or "diagram",
+                        "code": code,
+                    }
+                    with self._sse_streams_lock:
+                        state = self.sse_streams.get(request_id)
+                    if state is not None:
+                        with state.condition:
+                            pending = getattr(state, "pending_widgets", None)
+                            if pending is None:
+                                state.pending_widgets = []
+                                pending = state.pending_widgets
+                            wid = widget["id"]
+                            if not (wid and any(
+                                isinstance(w, dict) and w.get("id") == wid for w in pending
+                            )):
+                                pending.append(widget)
+                    publish({
+                        "type": "widget",
+                        "id": widget["id"],
+                        "module": widget["module"],
+                        "code": widget["code"],
+                    })
+
             elif event_type == "artifact":
                 payload = _build_artifact_payload(data)
                 if payload:
@@ -625,6 +658,32 @@ class WebChannel(ChatChannel):
                 self._mark_stored_point(request_id, advance_only=event_type == "turn_end")
 
         return on_event
+
+    def _persist_pending_widgets(
+        self, request_id: str, session_id: str, agent_id: Optional[str]
+    ) -> None:
+        """Write buffered show_widget fragments onto the latest assistant extras."""
+        with self._sse_streams_lock:
+            state = self.sse_streams.get(request_id)
+        if state is None:
+            return
+        with state.condition:
+            widgets = list(getattr(state, "pending_widgets", None) or [])
+            if hasattr(state, "pending_widgets"):
+                state.pending_widgets = []
+        if not widgets or not session_id:
+            return
+        try:
+            from agent.registry import get_agent_registry
+            from agent.memory import get_conversation_store
+            profile = get_agent_registry().get(agent_id)
+            store = get_conversation_store(profile.workspace)
+            store.attach_extras_to_last_assistant(session_id, {"widgets": widgets})
+            logger.info(
+                f"[WebChannel] persisted {len(widgets)} widget(s) for request {request_id}"
+            )
+        except Exception as e:
+            logger.debug(f"[WebChannel] widget persist failed: {e}")
 
     def _mark_stored_point(self, request_id: str, advance_only: bool) -> None:
         """Record where the stored transcript and the event log line up.

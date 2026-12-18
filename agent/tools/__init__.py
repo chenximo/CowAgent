@@ -13,6 +13,7 @@ from agent.tools.send.send import Send
 from agent.tools.search_files.search_files import SearchFiles
 
 from agent.tools.current_time.current_time import TimeTool
+from agent.tools.show_widget.show_widget import ShowWidget
 
 # Import memory tools
 from agent.tools.memory.memory_search import MemorySearchTool
@@ -178,6 +179,7 @@ __all__ = [
     'BrowserTool',
     'McpTool',
     'TimeTool',
+    'ShowWidget',
     'PhoneOpen',
     'PhoneLocation',
     'PhoneCalendar',

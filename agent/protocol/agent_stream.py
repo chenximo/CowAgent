@@ -1567,6 +1567,17 @@ class AgentStreamExecutor:
                                 self.files_to_send.append(result_data)
                                 logger.info(f"📎 File queued for sending: {result_data.get('file_name', result_data.get('path'))}")
                                 self._emit_event("file_to_send", self._sent_file_event(result_data))
+                            elif result_data.get("type") == "widget":
+                                # Inline visualizer fragment (L2 show_widget)
+                                logger.info(
+                                    f"📊 Widget queued: module={result_data.get('module')} "
+                                    f"id={str(result_data.get('id', ''))[:8]}"
+                                )
+                                self._emit_event("widget", {
+                                    "id": result_data.get("id"),
+                                    "module": result_data.get("module"),
+                                    "code": result_data.get("code"),
+                                })
 
                         # Surface user-facing files written by the agent
                         self._maybe_emit_artifact(tool_call, result)

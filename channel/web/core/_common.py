@@ -113,6 +113,9 @@ class SSEStreamState:
     # ``stored_seq`` hold exactly what events up to ``stored_event_seq`` showed.
     stored_seq: Optional[int] = None
     stored_event_seq: int = 0
+    # L2 visualizer fragments collected during the turn; flushed into
+    # messages.extras.widgets when the assistant row is stored (on ``done``).
+    pending_widgets: list = field(default_factory=list)
 
 
 def _read_config_file_for_write() -> dict:

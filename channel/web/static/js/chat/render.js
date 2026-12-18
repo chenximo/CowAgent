@@ -638,6 +638,7 @@ function createBotMessageEl(content, timestamp, requestId, msg, peer) {
                 ${evolutionBadge}
                 ${taskLinkHtml}
                 ${stepsHtml ? `<div class="agent-steps">${stepsHtml}</div>` : ''}
+                <div class="viz-widgets" data-viz-host="1"></div>
                 <div class="answer-content">${renderMarkdown(displayContent)}</div>
                 <div class="media-content">${artifactsHtml}${stepTaskCardsHtml(msg && msg.steps)}${stepScheduleCardsHtml(msg && msg.steps)}${scheduleCardHtml(msg && msg.schedule_task_id, '', true)}</div>
                 <div class="bot-audio-slot"></div>
@@ -663,6 +664,11 @@ function createBotMessageEl(content, timestamp, requestId, msg, peer) {
     const existingAudio = msg && msg.extras && msg.extras.audio && msg.extras.audio.url;
     if (existingAudio) {
         attachAudioToBotBubble(el, existingAudio, { autoplay: false });
+    }
+    // L2 visualizer cards (show_widget → extras.widgets)
+    const widgets = msg && msg.extras && msg.extras.widgets;
+    if (Array.isArray(widgets) && typeof mountVizWidgets === 'function') {
+        mountVizWidgets(el, widgets);
     }
     renderBotSpeakerButton(el, displayContent);
     applyHighlighting(el);

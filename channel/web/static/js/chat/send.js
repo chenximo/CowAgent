@@ -936,6 +936,18 @@ function startSSE(requestId, loadingEl, timestamp, replayItems, resume) {
                     flushPendingVoiceAttachments(ownerSession, true);
                 }
 
+            } else if (item.type === 'widget') {
+                // L2 show_widget: mount complete fragment into the live bubble.
+                ensureBotEl();
+                if (typeof mountVizWidget === 'function') {
+                    mountVizWidget(botEl, {
+                        id: item.id,
+                        module: item.module,
+                        code: item.code,
+                    });
+                    scrollChatToBottom();
+                }
+
             } else if (item.type === 'stream_end') {
                 done = true;
                 if (currentEs) { currentEs.close(); }
